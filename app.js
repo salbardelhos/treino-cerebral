@@ -61,7 +61,8 @@
   var KEY = 'treino-cerebral-v1';
   function fresh() {
     return { v: 2, history: [], best: {}, level: {}, plays: {}, xp: 0, streak: 0, bestStreak: 0,
-      lastDay: null, dailyDone: null, daily: null, missions: null, medals: {}, days: {} };
+      lastDay: null, dailyDone: null, daily: null, missions: null, medals: {}, days: {},
+      profile: { name: null }, week: { key: null, xp: 0 } };
   }
   function load() {
     var s = null;
@@ -84,6 +85,33 @@
   save();
 
   function levelOf(id) { return state.level[id] || 1; }
+
+  // Semana no formato ISO (ex.: 2026-W51), usada no ranking semanal.
+  function weekKey(d) {
+    d = d ? new Date(d) : new Date();
+    var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    var day = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - day);
+    var y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    var wk = Math.ceil(((t - y0) / 86400000 + 1) / 7);
+    return t.getUTCFullYear() + '-W' + (wk < 10 ? '0' : '') + wk;
+  }
+  function weekXp() { return state.week.key === weekKey() ? state.week.xp : 0; }
+  function addXp(n) {
+    state.xp += n;
+    if (state.week.key !== weekKey()) state.week = { key: weekKey(), xp: 0 };
+    state.week.xp += n;
+  }
+  // Envia nome e pontos para o ranking (se o ranking estiver ligado).
+  function syncOnline() {
+    if (!Online.enabled()) return Promise.resolve(false);
+    // Quem ainda não escolheu apelido aparece como "Jogador 1234" (assim também entra na contagem).
+    if (!state.profile.auto) { state.profile.auto = 'Jogador ' + (1000 + Math.floor(Math.random() * 9000)); save(); }
+    return Online.sync({
+      name: state.profile.name || state.profile.auto, xp: state.xp, level: playerLevel(state.xp).lvl,
+      week: weekKey(), weekXp: weekXp(), streak: currentStreak(), lastDay: dayKey()
+    });
+  }
 
   // Nível do jogador a partir da experiência (XP).
   var TITLES = ['Iniciante', 'Aprendiz', 'Curioso', 'Praticante', 'Dedicado', 'Afiado',
@@ -179,7 +207,7 @@
     todayMissions().forEach(function (m, i) {
       if (!m.done && m.def && m.def.test(ctx)) {
         state.missions.list[i].done = true;
-        state.xp += MISSION_XP;
+        addXp(MISSION_XP);
         newly.push(m.text);
       }
     });
@@ -233,13 +261,14 @@
     state.plays[ev.ex] = (state.plays[ev.ex] || 0) + 1;
     state.days[today] = 1;
     var oldPL = playerLevel(state.xp).lvl;
-    state.xp += ev.score;
+    addXp(ev.score);
     ev.isBest = ev.score > (state.best[ev.ex] || 0);
     if (ev.isBest) state.best[ev.ex] = ev.score;
     ev.missions = checkMissions(ev);
     ev.medals = checkMedals(ev);
     ev.playerUp = playerLevel(state.xp).lvl > oldPL;
     save();
+    syncOnline();
     return ev;
   }
 
@@ -249,12 +278,13 @@
       state.streak = state.lastDay === daysAgoKey(1) ? state.streak + 1 : 1;
       state.lastDay = today;
       state.bestStreak = Math.max(state.bestStreak, state.streak);
-      state.xp += 50;
+      addXp(50);
     }
     state.dailyDone = today;
     var missions = checkMissions(null);
     var medals = checkMedals(null);
     save();
+    syncOnline();
     return { missions: missions, medals: medals };
   }
 
@@ -262,7 +292,7 @@
   // Barra de abas
   // =====================================================================
   function tabBar(active) {
-    var tabs = [['home', '🏠', 'Início'], ['desafios', '🎯', 'Desafios'], ['progresso', '📈', 'Progresso']];
+    var tabs = [['home', '🏠', 'Início'], ['desafios', '🎯', 'Desafios'], ['ranking', '🏆', 'Ranking'], ['progresso', '📈', 'Progresso']];
     return '<nav class="tabbar">' + tabs.map(function (t) {
       return '<button data-tab="' + t[0] + '" class="' + (t[0] === active ? 'active' : '') + '"><span>' + t[1] + '</span>' + t[2] + '</button>';
     }).join('') + '</nav>';
@@ -271,7 +301,7 @@
     $all('.tabbar button').forEach(function (b) {
       b.addEventListener('click', function () {
         var t = b.getAttribute('data-tab');
-        if (t === 'home') home(); else if (t === 'desafios') desafios(); else progresso();
+        if (t === 'home') home(); else if (t === 'desafios') desafios(); else if (t === 'ranking') ranking(); else progresso();
       });
     });
   }
@@ -312,6 +342,7 @@
       '<div class="hero"><div class="row"><h2>' + (finished ? 'Treino de hoje feito ✓' : 'Treino de hoje') + '</h2><span class="pill light">' + doneCount + '/3</span></div>' +
       planHtml +
       '<button class="btn" id="daily">' + (finished ? 'Treinar de novo' : doneCount ? 'Continuar' : 'Começar') + '</button></div>' +
+      (Online.enabled() && !state.profile.name ? '<button class="mini-missions join" id="join"><span>🏆 Escolha um apelido e entre no ranking</span><b>›</b></button>' : '') +
       '<button class="mini-missions" id="goMissions"><span>🎯 Desafios de hoje</span><b>' + mDone + '/' + missions.length + '</b></button>' +
       '<h2 style="margin-top:20px;margin-bottom:2px">Exercícios livres</h2><p class="muted small" style="margin-bottom:10px">Cada exercício tem o seu próprio nível, de 1 a 10.</p>' + cards,
       'home'
@@ -319,6 +350,7 @@
     on('#daily', startDaily);
     on('#goMissions', desafios);
     on('#ladder', ladder);
+    on('#join', function () { askName(ranking); });
     $all('.card').forEach(function (c) {
       c.addEventListener('click', function () { intro(ex(c.getAttribute('data-ex')), home); });
     });
@@ -326,6 +358,72 @@
   function saudacao() {
     var h = new Date().getHours();
     return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  }
+
+  // =====================================================================
+  // Apelido e ranking
+  // =====================================================================
+  function askName(after) {
+    show(
+      '<div class="top"><button class="btn small secondary" id="back">‹ Voltar</button></div>' +
+      '<div class="center" style="margin-top:20px"><div style="font-size:56px">🏆</div><h1>Seu apelido</h1>' +
+      '<p class="muted">É o nome que aparece no ranking para os outros jogadores. Não use seu nome completo.</p></div>' +
+      '<input id="name" class="input" maxlength="20" autocomplete="off" autocorrect="off" placeholder="Ex.: João do Rio" value="' + esc(state.profile.name || '') + '">' +
+      '<p class="muted small" id="err" style="min-height:18px"></p>' +
+      '<button class="btn" id="saveName">Salvar</button>'
+    );
+    on('#back', after);
+    on('#saveName', function () {
+      var v = $('#name').value.replace(/\s+/g, ' ').trim();
+      if (v.length < 2 || v.length > 20) { $('#err').textContent = 'Use de 2 a 20 letras.'; return; }
+      state.profile.name = v; save();
+      var b = $('#saveName'); b.disabled = true; b.textContent = 'Salvando...';
+      syncOnline().then(function () { after(); });
+    });
+  }
+
+  var rankMode = 'week';
+  function ranking() {
+    if (!Online.enabled()) {
+      show('<h1>Ranking</h1><div class="box"><p>O ranking ainda está sendo ligado. Em breve você vai poder comparar seus pontos com outros jogadores.</p></div>', 'ranking');
+      return;
+    }
+    show(
+      '<div class="row"><h1>Ranking</h1><button class="btn small secondary" id="rename">✏️ ' + esc(state.profile.name || 'Escolher apelido') + '</button></div>' +
+      (state.profile.name ? '' : '<p class="tip">Você aparece como <b>' + esc(state.profile.auto || 'Jogador') + '</b>. Toque em "Escolher apelido" para usar o seu.</p>') +
+      '<div class="people" id="people">👥 Carregando...</div>' +
+      '<div class="seg"><button data-m="week" class="' + (rankMode === 'week' ? 'on' : '') + '">Esta semana</button>' +
+      '<button data-m="all" class="' + (rankMode === 'all' ? 'on' : '') + '">Geral</button></div>' +
+      '<div class="box" id="list"><p class="muted center">Carregando...</p></div>' +
+      '<p class="muted small center">' + (rankMode === 'week' ? 'XP ganho desde segunda-feira. Recomeça toda semana.' : 'XP total desde que começou a jogar.') + '</p>',
+      'ranking'
+    );
+    on('#rename', function () { askName(ranking); });
+    $all('.seg button').forEach(function (b) {
+      b.addEventListener('click', function () { rankMode = b.getAttribute('data-m'); ranking(); });
+    });
+    var mode = rankMode;
+    syncOnline().then(function () {
+      return Promise.all([mode === 'week' ? Online.topWeek(weekKey()) : Online.topAll(), Online.stats(dayKey(), weekKey())]);
+    }).then(function (r) {
+      if (rankMode !== mode || !$('#list')) return;
+      var list = r[0], st = r[1], me = Online.myUid();
+      $('#people').innerHTML = '👥 <b>' + st.total + '</b> ' + (st.total === 1 ? 'jogador' : 'jogadores') +
+        ' · <b>' + st.today + '</b> hoje · <b>' + st.week + '</b> esta semana';
+      if (!list.length) { $('#list').innerHTML = '<p class="muted center">Ninguém pontuou ainda. Seja o primeiro!</p>'; return; }
+      $('#list').innerHTML = list.map(function (p, i) {
+        var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + 'º';
+        var pts = mode === 'week' ? p.weekXp : p.xp;
+        return '<div class="rank-row' + (p.id === me ? ' me' : '') + '"><span class="pos">' + medal + '</span>' +
+          '<span class="body"><b>' + esc(p.name || '?') + '</b>' + (p.id === me ? ' (você)' : '') +
+          '<br><span class="muted small">Nível ' + (p.level || 1) + ' · ' + titleOf(p.level || 1) + (p.streak ? ' · 🔥 ' + p.streak : '') + '</span></span>' +
+          '<b>' + (pts || 0).toLocaleString('pt-BR') + ' XP</b></div>';
+      }).join('');
+    }).catch(function () {
+      if (!$('#list')) return;
+      $('#people').textContent = '';
+      $('#list').innerHTML = '<p class="muted center">Sem conexão com a internet. Seus pontos ficam guardados e entram no ranking quando a conexão voltar.</p>';
+    });
   }
 
   // =====================================================================
@@ -1001,4 +1099,5 @@
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }
   home();
+  syncOnline(); // conta a visita de hoje
 })();

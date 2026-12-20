@@ -202,3 +202,15 @@ button.player { display: block; width: 100%; border: 0; text-align: left; font-f
 .rung.current { opacity: 1; border: 2px solid #e8a33d; background: #fff7e0; }
 .rung.current .n { background: #e8a33d; color: #fff; }
 .rung.current .st { color: #8a4b12; font-weight: 700; }
+.mini-missions.join { background: #2f6f5e; color: #fff; margin-bottom: 10px; font-weight: 600; }
+.input { width: 100%; font-size: 20px; padding: 14px; border-radius: 12px; border: 2px solid #d6d1c4; font-family: inherit; margin-top: 16px; -webkit-user-select: text; user-select: text; }
+.input:focus { outline: none; border-color: #2f6f5e; }
+.people { background: #fff; border-radius: 12px; padding: 10px 14px; margin: 12px 0; font-size: 15px; }
+.seg { display: flex; background: #e6e2d8; border-radius: 12px; padding: 3px; margin-bottom: 4px; }
+.seg button { flex: 1; border: 0; background: none; padding: 9px; border-radius: 10px; font-family: inherit; font-size: 15px; font-weight: 600; color: #4a4d52; cursor: pointer; }
+.seg button.on { background: #fff; color: #1f2328; }
+.rank-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f0ede6; }
+.rank-row:last-child { border-bottom: 0; }
+.rank-row .pos { width: 32px; text-align: center; font-size: 18px; font-weight: 700; color: #6b6f76; }
+.rank-row .body { flex: 1; }
+.rank-row.me { background: #fff7e0; margin: 0 -16px; padding: 10px 16px; }
