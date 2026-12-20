@@ -91,8 +91,11 @@
   function playerLevel(xp) {
     var lvl = 1, need = 200, acc = 0;
     while (xp >= acc + need) { acc += need; lvl += 1; need = 200 + (lvl - 1) * 100; }
-    return { lvl: lvl, into: xp - acc, need: need, title: TITLES[Math.min(lvl - 1, TITLES.length - 1)] };
+    return { lvl: lvl, into: xp - acc, need: need, title: titleOf(lvl), nextTitle: titleOf(lvl + 1) };
   }
+  function titleOf(lvl) { return TITLES[Math.min(lvl - 1, TITLES.length - 1)]; }
+  // XP total necessário para chegar a um nível geral.
+  function xpForLevel(lvl) { var t = 0; for (var l = 1; l < lvl; l++) t += 200 + (l - 1) * 100; return t; }
 
   function currentStreak() {
     if (state.lastDay === dayKey() || state.lastDay === daysAgoKey(1)) return state.streak;
@@ -296,24 +299,26 @@
         '<div class="dot" style="background:' + e.color + '">' + e.icon + '</div>' +
         '<div class="body"><div class="title">' + e.name + '</div><div class="muted small">' + e.skill + '</div>' +
         '<div class="lvlbar"><div style="width:' + (l / MAX_LEVEL * 100) + '%"></div></div></div>' +
-        '<div class="score"><span class="lvl">Nível ' + l + '</span><br>' + (best ? 'Recorde ' + best : 'Novo') + '</div>' +
+        '<div class="score"><span class="lvl">Nível ' + l + ' de ' + MAX_LEVEL + '</span><br>' + (best ? 'Recorde ' + best : 'Novo') + '</div>' +
         '</button>';
     }).join('');
 
     show(
       '<div class="row"><div><p class="muted">' + saudacao() + '</p><h1>Treino Cerebral</h1></div>' +
       '<div class="streak"><b>🔥 ' + streak + '</b><span class="muted small">' + (streak === 1 ? 'dia seguido' : 'dias seguidos') + '</span></div></div>' +
-      '<div class="player"><div class="row"><span><b>Nível ' + pl.lvl + '</b> · ' + pl.title + '</span><span class="muted small">' + pl.into + ' / ' + pl.need + ' XP</span></div>' +
-      '<div class="xpbar"><div style="width:' + (pl.into / pl.need * 100) + '%"></div></div></div>' +
+      '<button class="player" id="ladder"><div class="row"><span>Nível geral <b>' + pl.lvl + '</b> · ' + pl.title + '</span><span class="muted small">Ver níveis ›</span></div>' +
+      '<div class="xpbar"><div style="width:' + (pl.into / pl.need * 100) + '%"></div></div>' +
+      '<div class="muted small" style="margin-top:6px">Faltam <b>' + (pl.need - pl.into) + ' XP</b> para o nível ' + (pl.lvl + 1) + ' · ' + pl.nextTitle + '</div></button>' +
       '<div class="hero"><div class="row"><h2>' + (finished ? 'Treino de hoje feito ✓' : 'Treino de hoje') + '</h2><span class="pill light">' + doneCount + '/3</span></div>' +
       planHtml +
       '<button class="btn" id="daily">' + (finished ? 'Treinar de novo' : doneCount ? 'Continuar' : 'Começar') + '</button></div>' +
       '<button class="mini-missions" id="goMissions"><span>🎯 Desafios de hoje</span><b>' + mDone + '/' + missions.length + '</b></button>' +
-      '<h2 style="margin-top:20px">Exercícios livres</h2>' + cards,
+      '<h2 style="margin-top:20px;margin-bottom:2px">Exercícios livres</h2><p class="muted small" style="margin-bottom:10px">Cada exercício tem o seu próprio nível, de 1 a 10.</p>' + cards,
       'home'
     );
     on('#daily', startDaily);
     on('#goMissions', desafios);
+    on('#ladder', ladder);
     $all('.card').forEach(function (c) {
       c.addEventListener('click', function () { intro(ex(c.getAttribute('data-ex')), home); });
     });
@@ -321,6 +326,34 @@
   function saudacao() {
     var h = new Date().getHours();
     return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  }
+
+  // =====================================================================
+  // Escada de níveis
+  // =====================================================================
+  function ladder() {
+    var pl = playerLevel(state.xp);
+    var rows = '';
+    for (var l = 1; l <= TITLES.length; l++) {
+      var cls = l < pl.lvl ? 'done' : l === pl.lvl ? 'current' : '';
+      rows += '<div class="rung ' + cls + '"><span class="n">' + l + '</span><span class="body"><b>' + titleOf(l) + '</b><br>' +
+        '<span class="muted small">' + (l === 1 ? 'início' : 'a partir de ' + xpForLevel(l).toLocaleString('pt-BR') + ' XP') + '</span></span>' +
+        '<span class="st">' + (l < pl.lvl ? '✓' : l === pl.lvl ? 'você está aqui' : '🔒') + '</span></div>';
+    }
+    var ex5 = EXERCISES.map(function (e) {
+      var l = levelOf(e.id);
+      return '<div class="row line"><span>' + e.icon + ' ' + e.name + '</span><b>' + l + ' de ' + MAX_LEVEL + '</b></div>';
+    }).join('');
+    show(
+      '<div class="top"><button class="btn small secondary" id="back">‹ Voltar</button></div>' +
+      '<h1>Seus níveis</h1>' +
+      '<p>O app tem <b>dois tipos de nível</b>:</p>' +
+      '<div class="box"><p><b>1. Nível geral</b> (' + TITLES.length + ' níveis, de Iniciante a Gênio). Sobe com a experiência (XP) que você junta em todos os exercícios, desafios e treinos do dia. Você tem <b>' + state.xp.toLocaleString('pt-BR') + ' XP</b>.</p>' +
+      '<p><b>2. Nível de cada exercício</b> (1 a 10). Muda a cada partida: sobe quando você vai bem e o exercício fica mais difícil; desce um pouco quando fica difícil demais.</p></div>' +
+      '<h2>Nível geral</h2><div class="ladder">' + rows + '</div>' +
+      '<h2>Nível de cada exercício</h2><div class="box">' + ex5 + '</div>'
+    );
+    on('#back', home);
   }
 
   // =====================================================================

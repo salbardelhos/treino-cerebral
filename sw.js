@@ -1,6 +1,6 @@
 // Faz o app funcionar sem internet.
 // Com internet, busca sempre a versão mais nova; sem internet, usa a cópia guardada.
-var CACHE = 'treino-v2';
+var CACHE = 'treino-v3';
 var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'words.js',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 

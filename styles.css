@@ -191,3 +191,14 @@ p { line-height: 1.4; }
 .legend.r { background: #dcf2e2; } .legend.w { background: #f8dcd8; } .legend.m { border: 1px dashed #d8a21b; }
 .feedback .small { font-size: 15px; font-weight: 500; }
 .choice[disabled] { color: inherit; opacity: 1; }
+button.player { display: block; width: 100%; border: 0; text-align: left; font-family: inherit; color: inherit; font-size: 16px; cursor: pointer; }
+.ladder { margin: 10px 0 18px; }
+.rung { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 14px; padding: 10px 14px; margin-bottom: 6px; opacity: .6; }
+.rung .n { width: 34px; height: 34px; border-radius: 50%; background: #ece8de; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.rung .body { flex: 1; }
+.rung .st { font-size: 13px; color: #6b6f76; }
+.rung.done { opacity: 1; }
+.rung.done .n { background: #dcf2e2; color: #1f6b3a; }
+.rung.current { opacity: 1; border: 2px solid #e8a33d; background: #fff7e0; }
+.rung.current .n { background: #e8a33d; color: #fff; }
+.rung.current .st { color: #8a4b12; font-weight: 700; }
