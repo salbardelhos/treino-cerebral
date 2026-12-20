@@ -389,15 +389,18 @@
       var code = $('#code').value.trim().toUpperCase().replace(/\s+/g, '');
       if (!/^[A-Z0-9-]{4,30}$/.test(code)) { $('#err').textContent = 'A senha tem só letras, números e hífen.'; return; }
       var b = $('#enter'); b.disabled = true; b.textContent = 'Conferindo...';
+      var step = 1;
       Online.claim(code).then(function (res) {
         if (res !== 'ok') return res;
         state.access.code = code;
+        step = 2;
         return Online.send(onlineData());
       }).then(function (res) {
         if (res === 'ok') { state.access.ok = true; save(); home(); return; }
         b.disabled = false; b.textContent = 'Entrar';
-        $('#err').textContent = res === 'denied' ? 'Senha não aceita. Ela pode estar errada, cancelada ou já em uso em outro aparelho.'
-          : 'Sem conexão com a internet. Conecte-se para entrar pela primeira vez.';
+        // O número no fim ajuda a descobrir em qual etapa falhou (1 = senha, 2 = gravar pontos).
+        $('#err').textContent = (res === 'denied' ? 'Senha não aceita. Ela pode estar errada, cancelada ou já em uso em outro aparelho.'
+          : 'Sem conexão com a internet. Conecte-se para entrar pela primeira vez.') + ' (código ' + step + ')';
       });
     }
     on('#enter', tryEnter);
