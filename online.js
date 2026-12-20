@@ -22,7 +22,11 @@ var Online = (function () {
   }
   function check(r) {
     return r.json().catch(function () { return {}; }).then(function (j) {
-      if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+      if (!r.ok) {
+        var err = new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+        err.status = r.status;
+        throw err;
+      }
       return j;
     });
   }
@@ -68,25 +72,29 @@ var Online = (function () {
 
   // ---------- envio dos pontos ----------
   var pending = null, busy = false;
-  // data: { name, xp, level, week, weekXp, streak, lastDay }
-  function sync(data) {
-    if (!enabled() || !data.name) return Promise.resolve(false);
-    pending = data;
-    if (busy) return Promise.resolve(false);
-    busy = true;
-    var send = pending; pending = null;
+  // data: { code, name, xp, level, week, weekXp, streak, lastDay }
+  // Resposta: 'ok', 'denied' (senha de acesso errada) ou 'offline' (sem conexão ou outro erro).
+  function send(data) {
     return auth().then(function (a) {
       return fetch(docsUrl() + '/players/' + a.uid, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a.idToken },
-        body: JSON.stringify({ fields: toFields(send) })
+        body: JSON.stringify({ fields: toFields(data) })
       }).then(check);
-    }).then(function () { return true; }, function () { return false; })
-      .then(function (ok) {
-        busy = false;
-        if (pending) sync(pending);
-        return ok;
-      });
+    }).then(function () { return 'ok'; }, function (e) { return e && e.status === 403 ? 'denied' : 'offline'; });
+  }
+  // Envio em fila: se já houver um envio em andamento, manda só o mais recente depois.
+  function sync(data) {
+    if (!enabled() || !data.name) return Promise.resolve('offline');
+    pending = data;
+    if (busy) return Promise.resolve('queued');
+    busy = true;
+    var d = pending; pending = null;
+    return send(d).then(function (res) {
+      busy = false;
+      if (pending) sync(pending);
+      return res;
+    });
   }
 
   // ---------- leitura do ranking ----------
@@ -129,5 +137,5 @@ var Online = (function () {
     });
   }
 
-  return { enabled: enabled, sync: sync, topAll: topAll, topWeek: topWeek, stats: stats, myUid: myUid };
+  return { enabled: enabled, sync: sync, send: send, topAll: topAll, topWeek: topWeek, stats: stats, myUid: myUid };
 })();

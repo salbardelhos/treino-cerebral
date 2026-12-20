@@ -62,13 +62,14 @@
   function fresh() {
     return { v: 2, history: [], best: {}, level: {}, plays: {}, xp: 0, streak: 0, bestStreak: 0,
       lastDay: null, dailyDone: null, daily: null, missions: null, medals: {}, days: {},
-      profile: { name: null }, week: { key: null, xp: 0 } };
+      profile: { name: null }, week: { key: null, xp: 0 }, access: { ok: false, code: null } };
   }
   function load() {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; }
     if (!s || !s.history) return fresh();
     var oldVersion = s.v !== 2;
+    if (s.profile && s.profile.auto && s.profile.auto.indexOf('Jogador ') === 0) s.profile.auto = s.profile.auto.replace('Jogador ', 'Participante ');
     var base = fresh();
     Object.keys(base).forEach(function (k) { if (s[k] === undefined) s[k] = base[k]; });
     if (oldVersion) {
@@ -103,13 +104,20 @@
     state.week.xp += n;
   }
   // Envia nome e pontos para o ranking (se o ranking estiver ligado).
+  function onlineData() {
+    if (!state.profile.auto) { state.profile.auto = 'Participante ' + (1000 + Math.floor(Math.random() * 9000)); save(); }
+    return {
+      code: state.access.code || '', name: state.profile.name || state.profile.auto, xp: state.xp,
+      level: playerLevel(state.xp).lvl, week: weekKey(), weekXp: Math.min(weekXp(), state.xp),
+      streak: currentStreak(), lastDay: dayKey()
+    };
+  }
   function syncOnline() {
-    if (!Online.enabled()) return Promise.resolve(false);
-    // Quem ainda não escolheu apelido aparece como "Jogador 1234" (assim também entra na contagem).
-    if (!state.profile.auto) { state.profile.auto = 'Jogador ' + (1000 + Math.floor(Math.random() * 9000)); save(); }
-    return Online.sync({
-      name: state.profile.name || state.profile.auto, xp: state.xp, level: playerLevel(state.xp).lvl,
-      week: weekKey(), weekXp: weekXp(), streak: currentStreak(), lastDay: dayKey()
+    if (!Online.enabled() || !state.access.ok) return Promise.resolve(false);
+    return Online.sync(onlineData()).then(function (res) {
+      // A senha de acesso foi trocada: pede a nova na próxima vez que abrir o app.
+      if (res === 'denied') { state.access.ok = false; save(); }
+      return res;
     });
   }
 
@@ -310,6 +318,7 @@
   // Tela inicial
   // =====================================================================
   function home() {
+    if (needsAccess()) return gate();
     var streak = currentStreak();
     var pl = playerLevel(state.xp);
     var plan = dailyPlan(), prog = dailyProgress();
@@ -361,6 +370,38 @@
   }
 
   // =====================================================================
+  // Senha de acesso
+  // =====================================================================
+  function needsAccess() { return Online.enabled() && !state.access.ok; }
+  function gate() {
+    var changed = !!state.access.code;
+    show(
+      '<div class="center" style="margin-top:48px"><div class="intro-icon" style="background:#e3f0eb">🔒</div>' +
+      '<h1>Treino Cerebral</h1>' +
+      '<p class="muted">' + (changed ? 'A senha de acesso mudou. Digite a nova senha que você recebeu.'
+        : 'Este app é de acesso restrito. Digite a senha de acesso que você recebeu.') + '</p></div>' +
+      '<input id="code" class="input" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Senha de acesso">' +
+      '<p class="muted small" id="err" style="min-height:18px"></p>' +
+      '<button class="btn" id="enter">Entrar</button>' +
+      '<p class="muted small center" style="margin-top:24px">Não tem a senha? Peça a quem te indicou o app.</p>'
+    );
+    function tryEnter() {
+      var code = $('#code').value.trim();
+      if (!code) { $('#err').textContent = 'Digite a senha.'; return; }
+      var b = $('#enter'); b.disabled = true; b.textContent = 'Conferindo...';
+      state.access.code = code;
+      Online.send(onlineData()).then(function (res) {
+        if (res === 'ok') { state.access.ok = true; save(); home(); return; }
+        b.disabled = false; b.textContent = 'Entrar';
+        $('#err').textContent = res === 'denied' ? 'Senha incorreta. Confira e tente de novo.'
+          : 'Sem conexão com a internet. Conecte-se para entrar pela primeira vez.';
+      });
+    }
+    on('#enter', tryEnter);
+    $('#code').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryEnter(); });
+  }
+
+  // =====================================================================
   // Apelido e ranking
   // =====================================================================
   function askName(after) {
@@ -376,6 +417,7 @@
     on('#saveName', function () {
       var v = $('#name').value.replace(/\s+/g, ' ').trim();
       if (v.length < 2 || v.length > 20) { $('#err').textContent = 'Use de 2 a 20 letras.'; return; }
+      if (!Moderacao.nomeOk(v)) { $('#err').textContent = 'Esse apelido não é permitido. Escolha outro, respeitoso com todos.'; return; }
       state.profile.name = v; save();
       var b = $('#saveName'); b.disabled = true; b.textContent = 'Salvando...';
       syncOnline().then(function () { after(); });
@@ -390,7 +432,7 @@
     }
     show(
       '<div class="row"><h1>Ranking</h1><button class="btn small secondary" id="rename">✏️ ' + esc(state.profile.name || 'Escolher apelido') + '</button></div>' +
-      (state.profile.name ? '' : '<p class="tip">Você aparece como <b>' + esc(state.profile.auto || 'Jogador') + '</b>. Toque em "Escolher apelido" para usar o seu.</p>') +
+      (state.profile.name ? '' : '<p class="tip">Você aparece como <b>' + esc(state.profile.auto || 'Participante') + '</b>. Toque em "Escolher apelido" para usar o seu.</p>') +
       '<div class="people" id="people">👥 Carregando...</div>' +
       '<div class="seg"><button data-m="week" class="' + (rankMode === 'week' ? 'on' : '') + '">Esta semana</button>' +
       '<button data-m="all" class="' + (rankMode === 'all' ? 'on' : '') + '">Geral</button></div>' +
