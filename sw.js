@@ -1,7 +1,7 @@
 // Faz o app funcionar sem internet.
 // Com internet, busca sempre a versão mais nova; sem internet, usa a cópia guardada.
-var CACHE = 'treino-v8';
-var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'words.js',
+var CACHE = 'treino-v9';
+var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'words.js', 'synonyms.js',
   'firebase-config.js', 'online.js', 'moderation.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {

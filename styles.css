@@ -215,3 +215,6 @@ button.player { display: block; width: 100%; border: 0; text-align: left; font-f
 .rank-row .body { flex: 1; }
 .rank-row.me { background: #fff7e0; margin: 0 -16px; padding: 10px 16px; }
 .input.code { text-transform: uppercase; letter-spacing: 2px; }
+.big-word.syn { font-size: 36px; margin: 20px 0 28px; }
+.options { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.options .choice { font-size: 19px; padding: 15px 8px; }

@@ -156,7 +156,10 @@
       levelInfo: function (l) { return l >= 4 ? 'com troca de regra' : l >= 3 ? 'botões trocam de lugar' : 'regra fixa'; } },
     { id: 'anagrama', name: 'Anagrama', skill: 'Resolução de problemas', icon: '🧩', color: '#fbf2d5', run: runAnagrama,
       desc: 'Toque nas letras embaralhadas para formar a palavra. Resolva quantas conseguir em 90 segundos.',
-      levelInfo: function (l) { var r = anagramaLen(l); return 'palavras de ' + r[0] + ' a ' + r[1] + ' letras'; } }
+      levelInfo: function (l) { var r = anagramaLen(l); return 'palavras de ' + r[0] + ' a ' + r[1] + ' letras'; } },
+    { id: 'sinonimo', name: 'Ache o sinônimo', skill: 'Linguagem', icon: '📖', color: '#e0f2f1', run: runSinonimo,
+      desc: 'Aparece uma palavra. Toque, entre as quatro opções, na que tem o mesmo sentido, antes do tempo acabar.',
+      levelInfo: function (l) { return ['palavras do dia a dia', 'palavras do dia a dia e intermediárias', 'palavras intermediárias', 'intermediárias e cultas', 'palavras cultas'][sinTierIdx(l)] + ', ' + sinTime(l) + ' s'; } }
   ];
   function ex(id) { return EXERCISES.filter(function (e) { return e.id === id; })[0]; }
 
@@ -178,7 +181,8 @@
   var MISSION_POOL = [
     { id: 'daily', text: 'Complete o treino do dia', test: function (c) { return c.dailyDone; } },
     { id: 'four', text: 'Jogue 4 exercícios diferentes hoje', test: function (c) { return c.distinct >= 4; } },
-    { id: 'all5', text: 'Jogue os 5 exercícios hoje', test: function (c) { return c.distinct >= 5; } },
+    { id: 'all5', text: 'Jogue todos os 6 exercícios hoje', test: function (c) { return c.distinct >= 6; } },
+    { id: 'sin8', text: 'Acerte 8 sinônimos numa partida', test: function (c) { return c.ev && c.ev.ex === 'sinonimo' && c.ev.hits >= 8; } },
     { id: 'pts300', text: 'Faça 300 pontos hoje', test: function (c) { return c.points >= 300; } },
     { id: 'pts600', text: 'Faça 600 pontos hoje', test: function (c) { return c.points >= 600; } },
     { id: 'lvlup', text: 'Suba de nível em algum exercício', test: function (c) { return c.ev && c.ev.change > 0; } },
@@ -231,7 +235,7 @@
     { id: 'streak3', icon: '🔥', name: 'Embalado', text: '3 dias seguidos de treino', test: function () { return state.bestStreak >= 3; } },
     { id: 'streak7', icon: '📅', name: 'Uma semana', text: '7 dias seguidos de treino', test: function () { return state.bestStreak >= 7; } },
     { id: 'streak30', icon: '🏅', name: 'Hábito formado', text: '30 dias seguidos de treino', test: function () { return state.bestStreak >= 30; } },
-    { id: 'all5', icon: '🧭', name: 'Explorador', text: 'Jogou os 5 exercícios', test: function () { return Object.keys(state.plays).length >= 5; } },
+    { id: 'all5', icon: '🧭', name: 'Explorador', text: 'Jogou todos os exercícios', test: function () { return EXERCISES.every(function (e) { return state.plays[e.id]; }); } },
     { id: 'lvl3', icon: '⬆️', name: 'Subindo', text: 'Chegou ao nível 3 num exercício', test: function () { return maxLevel() >= 3; } },
     { id: 'lvl5', icon: '🚀', name: 'Decolando', text: 'Chegou ao nível 5 num exercício', test: function () { return maxLevel() >= 5; } },
     { id: 'lvl10', icon: '👑', name: 'No topo', text: 'Chegou ao nível 10 num exercício', test: function () { return maxLevel() >= 10; } },
@@ -241,6 +245,7 @@
     { id: 'plays50', icon: '💪', name: 'Persistente', text: 'Fez 50 exercícios', test: function () { return state.history.length >= 50; } },
     { id: 'perfect', icon: '🎯', name: 'Memória perfeita', text: 'Acertou 10 palavras sem erro em Lembre a lista', test: function (ev) { return ev && ev.ex === 'lista' && ev.perfect && ev.n >= 10; } },
     { id: 'seq10', icon: '🔗', name: 'Corrente longa', text: 'Sequência de 10 palavras', test: function (ev) { return ev && ev.ex === 'sequencia' && ev.maxLen >= 10; } },
+    { id: 'vocab', icon: '📖', name: 'Vocabulário rico', text: '10 de 10 em Ache o sinônimo no nível 5 ou mais', test: function (ev) { return ev && ev.ex === 'sinonimo' && ev.hits === 10 && ev.level >= 5; } },
     { id: 'fast', icon: '⚡', name: 'Relâmpago', text: '30 acertos em Cor ou palavra', test: function (ev) { return ev && ev.ex === 'cor' && ev.hits >= 30; } }
   ];
   function maxLevel() { return EXERCISES.reduce(function (m, e) { return Math.max(m, levelOf(e.id)); }, 1); }
@@ -1138,6 +1143,111 @@
       });
     }, DURATION * 1000);
     newWord();
+  }
+
+  // =====================================================================
+  // 6) Ache o sinônimo — linguagem
+  // =====================================================================
+  var SIN_TIERS = [[1], [1, 2], [2], [2, 3], [3]];
+  function sinTierIdx(level) { return level <= 3 ? 0 : level <= 5 ? 1 : level <= 7 ? 2 : level <= 8 ? 3 : 4; }
+  function sinTime(level) { return Math.max(5, Math.round(12 - level * 0.7)); }
+
+  // Agrupa palavras ligadas por sinônimo (direta ou indiretamente), para nunca usar
+  // como opção errada uma palavra que também poderia ser certa.
+  var sinGroups = null;
+  function sinGroupOf(w) {
+    if (!sinGroups) {
+      var parent = {};
+      var find = function (x) { while (parent[x] && parent[x] !== x) x = parent[x]; return x; };
+      var union = function (a, b) {
+        if (!parent[a]) parent[a] = a; if (!parent[b]) parent[b] = b;
+        var ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb;
+      };
+      Object.keys(SINONIMOS).forEach(function (t) {
+        Object.keys(SINONIMOS[t]).forEach(function (k) {
+          SINONIMOS[t][k].forEach(function (syn) { union(k, syn); });
+        });
+      });
+      SIN_RELACIONADAS.forEach(function (par) { union(par[0], par[1]); });
+      sinGroups = { find: find };
+    }
+    return sinGroups.find(w);
+  }
+
+  function runSinonimo(level, finish) {
+    var ROUNDS = 10, round = 0, hits = 0, base = 0, times = [];
+    var tiers = SIN_TIERS[sinTierIdx(level)], limit = sinTime(level);
+    var entries = [], pool = [];
+    tiers.forEach(function (t) {
+      Object.keys(SINONIMOS[t]).forEach(function (k) {
+        entries.push({ word: k, syns: SINONIMOS[t][k] });
+        pool.push(k);
+        SINONIMOS[t][k].forEach(function (x) { pool.push(x); });
+      });
+    });
+    var queue = shuffle(entries).slice(0, ROUNDS);
+
+    function next() {
+      if (round >= ROUNDS) return end();
+      var e = queue[round]; round += 1;
+      var right = rand(e.syns);
+      var group = sinGroupOf(e.word);
+      var seen = {};
+      var wrongs = shuffle(pool).filter(function (w) {
+        if (seen[w] || sinGroupOf(w) === group) return false;
+        seen[w] = 1; return true;
+      }).slice(0, 3);
+      var options = shuffle(wrongs.concat([right]));
+      show(
+        header('Rodada ' + round + ' de ' + ROUNDS) +
+        '<div class="bar"><div id="bar"></div></div>' +
+        '<p class="muted center" style="margin-top:20px">Qual palavra tem o mesmo sentido de</p>' +
+        '<div class="big-word syn">' + esc(e.word) + '</div>' +
+        '<div class="options">' + options.map(function (w) {
+          return '<button class="choice" data-w="' + esc(w) + '">' + esc(w) + '</button>';
+        }).join('') + '</div><div class="feedback" id="fb"></div>'
+      );
+      on('#quit', home);
+      later(function () { timerBar(limit); }, 20);
+      var t0 = Date.now(), answered = false;
+      function reveal(ok, chosen) {
+        answered = true;
+        $all('.choice').forEach(function (b) {
+          b.disabled = true;
+          if (b.getAttribute('data-w') === right) b.className = 'choice right';
+          else if (b === chosen) b.className = 'choice wrong';
+        });
+        $('#fb').innerHTML = (ok ? '✓ ' : chosen ? '✗ ' : '⏱ ') +
+          '<span class="small">' + esc(e.word) + ' = ' + e.syns.map(esc).join(', ') + '</span>';
+        $('#fb').style.color = ok ? '#2f8a4c' : '#c0392b';
+        later(next, ok ? 1100 : 2000);
+      }
+      $all('.choice').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (answered) return;
+          var ok = b.getAttribute('data-w') === right;
+          if (ok) {
+            var secs = (Date.now() - t0) / 1000;
+            times.push(secs); hits += 1;
+            base += 10 + Math.max(0, Math.round((limit - secs) * 2));
+          }
+          reveal(ok, b);
+        });
+      });
+      later(function () { if (!answered) reveal(false, null); }, limit * 1000);
+    }
+
+    function end() {
+      var avg = times.length ? times.reduce(function (a, b) { return a + b; }, 0) / times.length : 0;
+      var perf = hits >= 9 ? 1 : hits <= 5 ? -1 : 0;
+      finish({
+        base: base, perf: perf, hits: hits,
+        hint: 'Para subir, acerte 9 de 10.',
+        lines: [['Acertos', hits + ' de ' + ROUNDS], ['Tempo médio', avg ? avg.toFixed(1).replace('.', ',') + ' s' : '–']],
+        tip: 'Quando estiver em dúvida, tente trocar a palavra pela opção numa frase. Se o sentido continuar igual, é sinônimo.'
+      });
+    }
+    next();
   }
 
   // =====================================================================
