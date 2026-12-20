@@ -378,22 +378,25 @@
     show(
       '<div class="center" style="margin-top:48px"><div class="intro-icon" style="background:#e3f0eb">🔒</div>' +
       '<h1>Treino Cerebral</h1>' +
-      '<p class="muted">' + (changed ? 'A senha de acesso mudou. Digite a nova senha que você recebeu.'
-        : 'Este app é de acesso restrito. Digite a senha de acesso que você recebeu.') + '</p></div>' +
-      '<input id="code" class="input" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Senha de acesso">' +
+      '<p class="muted">' + (changed ? 'Sua senha de acesso foi cancelada ou mudou. Digite a nova senha que você recebeu.'
+        : 'Este app é de acesso restrito. Digite a sua senha de acesso pessoal.') + '</p></div>' +
+      '<input id="code" class="input code" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Ex.: MARIA-4821">' +
       '<p class="muted small" id="err" style="min-height:18px"></p>' +
       '<button class="btn" id="enter">Entrar</button>' +
       '<p class="muted small center" style="margin-top:24px">Não tem a senha? Peça a quem te indicou o app.</p>'
     );
     function tryEnter() {
-      var code = $('#code').value.trim();
-      if (!code) { $('#err').textContent = 'Digite a senha.'; return; }
+      var code = $('#code').value.trim().toUpperCase().replace(/\s+/g, '');
+      if (!/^[A-Z0-9-]{4,30}$/.test(code)) { $('#err').textContent = 'A senha tem só letras, números e hífen.'; return; }
       var b = $('#enter'); b.disabled = true; b.textContent = 'Conferindo...';
-      state.access.code = code;
-      Online.send(onlineData()).then(function (res) {
+      Online.claim(code).then(function (res) {
+        if (res !== 'ok') return res;
+        state.access.code = code;
+        return Online.send(onlineData());
+      }).then(function (res) {
         if (res === 'ok') { state.access.ok = true; save(); home(); return; }
         b.disabled = false; b.textContent = 'Entrar';
-        $('#err').textContent = res === 'denied' ? 'Senha incorreta. Confira e tente de novo.'
+        $('#err').textContent = res === 'denied' ? 'Senha não aceita. Ela pode estar errada, cancelada ou já em uso em outro aparelho.'
           : 'Sem conexão com a internet. Conecte-se para entrar pela primeira vez.';
       });
     }

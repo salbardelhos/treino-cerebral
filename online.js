@@ -83,6 +83,22 @@ var Online = (function () {
       }).then(check);
     }).then(function () { return 'ok'; }, function (e) { return e && e.status === 403 ? 'denied' : 'offline'; });
   }
+  // Usa uma senha individual: grava neste aparelho a posse da senha (codes/{SENHA}.uid).
+  // Resposta: 'ok', 'denied' (senha não existe, foi cancelada ou já está em outro aparelho) ou 'offline'.
+  function claim(code) {
+    return auth().then(function (a) {
+      var url = docsUrl() + '/codes/' + encodeURIComponent(code) +
+        '?updateMask.fieldPaths=uid&currentDocument.exists=true';
+      return fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a.idToken },
+        body: JSON.stringify({ fields: { uid: { stringValue: a.uid } } })
+      }).then(check);
+    }).then(function () { return 'ok'; }, function (e) {
+      return e && (e.status === 403 || e.status === 404) ? 'denied' : 'offline';
+    });
+  }
+
   // Envio em fila: se já houver um envio em andamento, manda só o mais recente depois.
   function sync(data) {
     if (!enabled() || !data.name) return Promise.resolve('offline');
@@ -98,7 +114,9 @@ var Online = (function () {
   }
 
   // ---------- leitura do ranking ----------
+  var PUBLIC_FIELDS = ['name', 'xp', 'level', 'week', 'weekXp', 'streak', 'lastDay'];
   function runQuery(q) {
+    q.select = { fields: PUBLIC_FIELDS.map(function (f) { return { fieldPath: f }; }) };
     return auth().then(function (a) {
       return postJson(docsUrl() + ':runQuery', { structuredQuery: q }, a.idToken);
     }).then(function (rows) {
@@ -137,5 +155,5 @@ var Online = (function () {
     });
   }
 
-  return { enabled: enabled, sync: sync, send: send, topAll: topAll, topWeek: topWeek, stats: stats, myUid: myUid };
+  return { enabled: enabled, sync: sync, send: send, claim: claim, topAll: topAll, topWeek: topWeek, stats: stats, myUid: myUid };
 })();
