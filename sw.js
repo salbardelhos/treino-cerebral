@@ -1,6 +1,6 @@
-// Guarda os arquivos do app para funcionar sem internet.
-// Ao mudar qualquer arquivo, aumente a versão abaixo.
-var CACHE = 'treino-v1';
+// Faz o app funcionar sem internet.
+// Com internet, busca sempre a versão mais nova; sem internet, usa a cópia guardada.
+var CACHE = 'treino-v2';
 var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'words.js',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
@@ -18,7 +18,16 @@ self.addEventListener('activate', function (e) {
 });
 
 self.addEventListener('fetch', function (e) {
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(function (r) {
-    return r || fetch(e.request);
-  }));
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request, { cache: 'no-cache' }).then(function (res) {
+      if (res && res.ok) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(e.request, { ignoreSearch: true });
+    })
+  );
 });
